@@ -344,13 +344,13 @@ export function decodeTripFeed(bytes, stopIndex) {
       const header = r.sub();
       while (header.more()) {
         const [f, t] = header.tag();
-        if (f === 4){
+        if (f === 3){
           timestamp = header.varint();
         } else {
           header.skip(t);
         }
-        continue;
       }
+      continue;
     }
     if (field !== 2) {
       r.skip(type);
