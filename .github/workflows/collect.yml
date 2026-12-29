@@ -1,0 +1,42 @@
+name: Collect MTA Snapshots
+
+on:
+  schedule:
+    # Runs at :12 and :42 past every hour (avoids top-of-the-hour delays)
+    - cron: "12,42 * * * *"
+  workflow_dispatch: # Lets you click "Run workflow" manually to test
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mta-collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run snapshot collector
+        run: node collector/snapshot.mjs
+
+      - name: Commit new CSV data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add collector/data/
+          if git diff --staged --quiet; then
+            echo "No new rows to commit"
+          else
+            git commit -m "chore(data): append MTA snapshot $(date -u +'%Y-%m-%d %H:%M UTC')"
+            git push
+          fi
