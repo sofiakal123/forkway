@@ -5,7 +5,7 @@
   "scripts": {
     "data": "node tools/build-data.mjs --refresh",
     "icons": "node tools/make-icons.mjs",
-    "test": "node tools/test-router.mjs",
+    "test": "node tools/test-router.mjs && node tools/test-live.mjs && node tools/test-more.mjs && node tools/test-retime.mjs && node tools/test-header.mjs",
     "test:live": "node tools/test-realtime.mjs",
     "audit": "node tools/test-audit.mjs",
     "start": "npx serve ."
