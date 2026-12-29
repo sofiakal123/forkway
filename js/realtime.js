@@ -113,8 +113,8 @@ export class LiveData {
     try {
       const res = await fetch(FEED_BASE + feed, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const trips = decodeTripFeed(new Uint8Array(await res.arrayBuffer()), this.stopIndex);
-      this.feeds.set(feed, { fetchedAt: Date.now(), trips });
+      const { timestamp, trips } = decodeTripFeed(new Uint8Array(await res.arrayBuffer()), this.stopIndex);
+      this.feeds.set(feed, { fetchedAt: Date.now(), feedTimestamp: timestamp * 1000, trips });
       this.lastSuccess = Date.now();
       return true;
     } catch (err) {
@@ -146,7 +146,13 @@ export class LiveData {
 
   freshTrips(routeId) {
     const feed = this.feeds.get(FEED_OF_ROUTE.get(routeId));
-    if (!this.connected || !feed || Date.now() - feed.fetchedAt > FEED_STALE_MS) return null;
+    if (!this.connected || !feed) {
+      return null;
+    } 
+    const age = Date.now() - Math.min(feed.fetchedAt, feed.feedTimestamp || feed.fetchedAt);
+    if (age > FEED_STALE_MS){
+      return null;
+    } 
     return feed.trips;
   }
 
@@ -330,9 +336,22 @@ function english(text) {
 
 export function decodeTripFeed(bytes, stopIndex) {
   const trips = new Map();
+  let timestamp = 0;
   const r = new Reader(bytes);
   while (r.more()) {
     const [field, type] = r.tag();
+    if (field === 1) {
+      const header = r.sub();
+      while (header.more()) {
+        const [f, t] = header.tag();
+        if (f === 4){
+          timestamp = header.varint();
+        } else {
+          header.skip(t);
+        }
+        continue;
+      }
+    }
     if (field !== 2) {
       r.skip(type);
       continue;
@@ -345,10 +364,12 @@ export function decodeTripFeed(bytes, stopIndex) {
         continue;
       }
       const trip = readTripUpdate(entity.sub(), stopIndex);
-      if (trip.id && trip.stops.length) trips.set(trip.id, trip);
+      if (trip.id && trip.stops.length){
+        trips.set(trip.id, trip);
+      } 
     }
   }
-  return trips;
+  return {timestamp, trips};
 }
 
 function readTripUpdate(r, stopIndex) {
